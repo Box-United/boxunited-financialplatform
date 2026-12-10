@@ -200,7 +200,7 @@ function mapCorp(item){
     revenue:cvNum(item,CPCOL.revenue), nextAction:cv(item,CPCOL.nextAction),
     nextDate:cv(item,CPCOL.nextDate), classDate:cv(item,CPCOL.classDate), pastFunder:cvBool(item,CPCOL.pastFunder),
     supportType:cv(item,CPCOL.supportType),
-    notes:cv(item,CPCOL.notes)||"", lastContact:cv(item,CPCOL.lastContact)||""};
+    notes:cv(item,CPCOL.notes)||"", lastContact:cv(item,CPCOL.lastContact)||"", address:cv(item,CPCOL.address)||""};
 }
 
 function mapReport(item) {
@@ -330,7 +330,7 @@ const CPCOL = {
   ptype:"dropdown_mm53f960", stage:"color_mm53jwp5", revenue:"numeric_mm53qhhm",
   nextAction:"text_mm53rryr", nextDate:"date_mm53a345", classDate:"date_mm7xra1k", pastFunder:"boolean_mm537y69",
   supportType:"dropdown_mm53et33",
-  notes:"long_text_mm9xz8ce", lastContact:"date_mm9xw3hz",
+  notes:"long_text_mm9xz8ce", lastContact:"date_mm9xw3hz", address:"text_mm9x469j",
 };
 const CORP_STAGES=["Outreach","In Conversation","Proposal Sent","Active","Stewardship","Stuck"];
 const CLASS_STAGES=["Outreach","In Conversation","Active","Completed","Stuck"];
@@ -1495,7 +1495,7 @@ function parseContactLog(notes){
   const parts=notes.split(/\n+(?=\[\d{1,2}\/\d{1,2}\/\d{2,4}\])/).map(s=>s.trim()).filter(Boolean);
   return parts.map(p=>{const m=p.match(/^\[([\d/]+)\]\s*([\s\S]*)$/);return m?{date:m[1],text:m[2]}:{date:"",text:p};}).reverse();
 }
-function CorpContactLog({c,onLog,onSaveNotes,onSaveLastContact}){
+function CorpContactLog({c,onLog,onSaveNotes,onSaveLastContact,onSaveAddress}){
   const [txt,setTxt]=useState("");
   const entries=parseContactLog(c.notes);
   const submit=()=>{if(!txt.trim())return;onLog(c.id,txt.trim());setTxt("");};
@@ -1517,6 +1517,10 @@ function CorpContactLog({c,onLog,onSaveNotes,onSaveLastContact}){
         {en.date&&<span style={{fontSize:10,fontWeight:700,color:"#1877F2",background:"#E8F2FF",borderRadius:99,padding:"2px 7px",whiteSpace:"nowrap"}}>{en.date}</span>}
         <span style={{fontSize:12,color:"#334155",whiteSpace:"pre-wrap",lineHeight:1.45}}>{en.text}</span>
       </div>))}</div>}
+    <div style={{marginBottom:8}}>
+      <div style={{fontSize:10,color:"#94a3b8",fontWeight:600,marginBottom:2}}>📬 MAILING ADDRESS (click to edit — saves to monday.com)</div>
+      <EField label="" value={c.address||""} onSave={v=>onSaveAddress(c.id,v)}/>
+    </div>
     <div style={{fontSize:10,color:"#94a3b8",fontWeight:600,marginBottom:2}}>FULL LOG (click to edit — saves to monday.com)</div>
     <EField label="" value={c.notes||""} onSave={v=>onSaveNotes(c.id,v)} textarea/>
   </div>);
@@ -1527,7 +1531,7 @@ function CorporateTab({corps,setCorps,loading,flash}){
   const [showAddC,setShowAddC]=useState(false);
   const [deleteCId,setDeleteCId]=useState(null);
   const [openLogId,setOpenLogId]=useState(null);
-  const EMPTYC={name:"",contact:"",email:"",phone:"",ptype:"",stage:"Outreach",revenue:"",nextAction:"",nextDate:"",classDate:""};
+  const EMPTYC={name:"",contact:"",email:"",phone:"",ptype:"",stage:"Outreach",revenue:"",nextAction:"",nextDate:"",classDate:"",address:""};
   const [nc,setNc]=useState(EMPTYC);
   const isClass=c=>c.ptype==="Boxing Class";
   const pipeline=useMemo(()=>{
@@ -1569,12 +1573,13 @@ function CorporateTab({corps,setCorps,loading,flash}){
       if(nc.email)cvals[CPCOL.email]={email:nc.email,text:nc.email};
       if(nc.phone){const ph=nc.phone.replace(/[^\d]/g,"");if(ph)cvals[CPCOL.phone]={phone:ph,countryShortName:"US"};}
       if(nc.ptype)cvals[CPCOL.ptype]={labels:[nc.ptype]};
+      if(nc.address)cvals[CPCOL.address]=nc.address;
       if(nc.revenue)cvals[CPCOL.revenue]=parseNum(String(nc.revenue))||0;
       if(nc.nextAction)cvals[CPCOL.nextAction]=nc.nextAction;
       if(nc.nextDate)cvals[CPCOL.nextDate]={date:nc.nextDate};
       if(nc.classDate)cvals[CPCOL.classDate]={date:nc.classDate};
       const id=await mCreate(CORP_BOARD,nc.name.trim(),cvals,true);
-      setCorps(p=>[...p,{id,name:nc.name.trim(),contact:nc.contact,email:nc.email,phone:nc.phone,ptype:nc.ptype,stage:nc.stage,revenue:parseNum(String(nc.revenue))||0,nextAction:nc.nextAction,nextDate:nc.nextDate,classDate:nc.classDate,pastFunder:false,supportType:"",notes:"",lastContact:""}]);
+      setCorps(p=>[...p,{id,name:nc.name.trim(),contact:nc.contact,email:nc.email,phone:nc.phone,ptype:nc.ptype,stage:nc.stage,revenue:parseNum(String(nc.revenue))||0,nextAction:nc.nextAction,nextDate:nc.nextDate,classDate:nc.classDate,pastFunder:false,supportType:"",notes:"",lastContact:"",address:nc.address}]);
       setNc(EMPTYC);setShowAddC(false);flash();
     }catch{flash("Save failed");}
   };
@@ -1617,7 +1622,7 @@ function CorporateTab({corps,setCorps,loading,flash}){
       </div>
       <div><button onClick={()=>setDeleteCId(c.id)} title="Delete" style={{border:"none",background:"transparent",color:"#cbd5e1",cursor:"pointer",fontSize:14}}>{"×"}</button></div>
     </div>
-    {logOpen&&<CorpContactLog c={c} onLog={logContact} onSaveNotes={(id,v)=>saveField(id,CPCOL.notes,v,{notes:v})} onSaveLastContact={(id,v)=>saveField(id,CPCOL.lastContact,v?{date:v}:null,{lastContact:v})}/>}
+    {logOpen&&<CorpContactLog c={c} onLog={logContact} onSaveNotes={(id,v)=>saveField(id,CPCOL.notes,v,{notes:v})} onSaveLastContact={(id,v)=>saveField(id,CPCOL.lastContact,v?{date:v}:null,{lastContact:v})} onSaveAddress={(id,v)=>saveField(id,CPCOL.address,v,{address:v})}/>}
     </div>);
   };
   const Header=({showType})=>(<div style={{display:"grid",gridTemplateColumns:showType?"1.6fr 1.3fr 1fr 1.1fr 0.8fr 0.95fr 1.5fr 0.9fr 30px":"1.8fr 1.5fr 1.2fr 0.8fr 2fr 0.9fr 30px",gap:8,padding:"9px 14px",background:"#f8fafc",fontSize:10,fontWeight:700,color:"#94a3b8",textTransform:"uppercase"}}>
@@ -1671,6 +1676,7 @@ function CorporateTab({corps,setCorps,loading,flash}){
         <div><div style={{fontSize:10,color:"#94a3b8",fontWeight:600,marginBottom:3}}>STAGE</div><select value={nc.stage} onChange={e=>setNc({...nc,stage:e.target.value})} style={{width:"100%",padding:"7px 9px",borderRadius:6,border:"1px solid #e2e8f0",fontSize:13,background:"white"}}>{[...new Set([...CORP_STAGES,...CLASS_STAGES])].map(s=><option key={s} value={s}>{s}</option>)}</select></div>
         <div><div style={{fontSize:10,color:"#94a3b8",fontWeight:600,marginBottom:3}}>REVENUE YTD ($)</div><input value={nc.revenue} onChange={e=>setNc({...nc,revenue:e.target.value})} style={{width:"100%",padding:"7px 9px",borderRadius:6,border:"1px solid #e2e8f0",fontSize:13,boxSizing:"border-box"}}/></div>
         <div><div style={{fontSize:10,color:"#94a3b8",fontWeight:600,marginBottom:3}}>{cView==="classes"?"CLASS DATE":"NEXT ACTION DATE"}</div><input type="date" value={cView==="classes"?nc.classDate:nc.nextDate} onChange={e=>setNc(cView==="classes"?{...nc,classDate:e.target.value}:{...nc,nextDate:e.target.value})} style={{width:"100%",padding:"7px 9px",borderRadius:6,border:"1px solid #e2e8f0",fontSize:13,boxSizing:"border-box"}}/></div>
+        <div style={{gridColumn:"1/-1"}}><div style={{fontSize:10,color:"#94a3b8",fontWeight:600,marginBottom:3}}>MAILING ADDRESS</div><input value={nc.address} onChange={e=>setNc({...nc,address:e.target.value})} style={{width:"100%",padding:"7px 9px",borderRadius:6,border:"1px solid #e2e8f0",fontSize:13,boxSizing:"border-box"}}/></div>
         <div style={{gridColumn:"1/-1"}}><div style={{fontSize:10,color:"#94a3b8",fontWeight:600,marginBottom:3}}>NEXT ACTION</div><input value={nc.nextAction} onChange={e=>setNc({...nc,nextAction:e.target.value})} style={{width:"100%",padding:"7px 9px",borderRadius:6,border:"1px solid #e2e8f0",fontSize:13,boxSizing:"border-box"}}/></div>
       </div>
       <div style={{display:"flex",gap:8}}><button onClick={addCorp} style={{flex:1,padding:9,background:"#1877F2",color:"white",border:"none",borderRadius:7,fontWeight:600,cursor:"pointer"}}>Add to monday.com</button><button onClick={()=>{setShowAddC(false);setNc(EMPTYC);}} style={{flex:1,padding:9,background:"#f1f5f9",color:"#64748b",border:"none",borderRadius:7,fontWeight:600,cursor:"pointer"}}>Cancel</button></div>
