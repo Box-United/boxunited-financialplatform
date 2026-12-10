@@ -199,7 +199,8 @@ function mapCorp(item){
     ptype:cv(item,CPCOL.ptype), stage:cv(item,CPCOL.stage)||"Outreach",
     revenue:cvNum(item,CPCOL.revenue), nextAction:cv(item,CPCOL.nextAction),
     nextDate:cv(item,CPCOL.nextDate), classDate:cv(item,CPCOL.classDate), pastFunder:cvBool(item,CPCOL.pastFunder),
-    supportType:cv(item,CPCOL.supportType)};
+    supportType:cv(item,CPCOL.supportType),
+    notes:cv(item,CPCOL.notes)||"", lastContact:cv(item,CPCOL.lastContact)||""};
 }
 
 function mapReport(item) {
@@ -329,6 +330,7 @@ const CPCOL = {
   ptype:"dropdown_mm53f960", stage:"color_mm53jwp5", revenue:"numeric_mm53qhhm",
   nextAction:"text_mm53rryr", nextDate:"date_mm53a345", classDate:"date_mm7xra1k", pastFunder:"boolean_mm537y69",
   supportType:"dropdown_mm53et33",
+  notes:"long_text_mm9xz8ce", lastContact:"date_mm9xw3hz",
 };
 const CORP_STAGES=["Outreach","In Conversation","Proposal Sent","Active","Stewardship","Stuck"];
 const CLASS_STAGES=["Outreach","In Conversation","Active","Completed","Stuck"];
@@ -1487,10 +1489,44 @@ function BudgetRevenueTab({grants,otherRev,setOtherRev,editBudget,setEditBudget,
 // ── Main App ──────────────────────────────────────────────────────────────────
 
 // ── Corporate Partnerships Tab ────────────────────────────────────────────────
+// ── Corporate Contact Log ─────────────────────────────────────────────────────
+function parseContactLog(notes){
+  if(!notes)return[];
+  const parts=notes.split(/\n+(?=\[\d{1,2}\/\d{1,2}\/\d{2,4}\])/).map(s=>s.trim()).filter(Boolean);
+  return parts.map(p=>{const m=p.match(/^\[([\d/]+)\]\s*([\s\S]*)$/);return m?{date:m[1],text:m[2]}:{date:"",text:p};}).reverse();
+}
+function CorpContactLog({c,onLog,onSaveNotes,onSaveLastContact}){
+  const [txt,setTxt]=useState("");
+  const entries=parseContactLog(c.notes);
+  const submit=()=>{if(!txt.trim())return;onLog(c.id,txt.trim());setTxt("");};
+  return(<div style={{background:"#f8fafc",borderTop:"0.5px solid #e2e8f0",padding:"12px 16px 14px"}}>
+    <div style={{display:"flex",gap:10,alignItems:"center",marginBottom:10,flexWrap:"wrap"}}>
+      <div style={{flex:1,minWidth:280,display:"flex",gap:8,background:"#f0f4ff",borderRadius:8,padding:"8px 10px",border:"1px solid #bfdbfe",alignItems:"center"}}>
+        <span style={{fontSize:12,fontWeight:700,color:"#1877F2",whiteSpace:"nowrap"}}>📞 Log Contact → monday.com</span>
+        <input value={txt} onChange={e=>setTxt(e.target.value)} onKeyDown={e=>e.key==="Enter"&&submit()} placeholder="Add a note and log today's date..." style={{flex:1,fontSize:12,padding:"6px 10px",borderRadius:6,border:"1px solid #bfdbfe"}}/>
+        <button onClick={submit} style={{padding:"6px 14px",background:"#1877F2",color:"white",border:"none",borderRadius:6,fontSize:12,cursor:"pointer",fontWeight:600}}>Log</button>
+      </div>
+      <div style={{display:"flex",alignItems:"center",gap:6,whiteSpace:"nowrap"}}>
+        <span style={{fontWeight:700,color:"#94a3b8",fontSize:10}}>LAST CONTACT</span>
+        <input type="date" value={c.lastContact||""} onChange={e=>onSaveLastContact(c.id,e.target.value)} style={{fontSize:11,padding:"4px 6px",borderRadius:6,border:"1px solid #e2e8f0"}}/>
+      </div>
+    </div>
+    {entries.length===0
+      ?<div style={{fontSize:12,color:"#94a3b8",fontStyle:"italic",padding:"0 2px 8px"}}>No contacts logged yet. Log one above to start the history.</div>
+      :<div style={{marginBottom:8,maxHeight:220,overflowY:"auto"}}>{entries.map((en,i)=>(<div key={i} style={{display:"flex",gap:8,padding:"6px 8px",background:"white",borderRadius:6,marginBottom:4,border:"1px solid #eef2f7",alignItems:"flex-start"}}>
+        {en.date&&<span style={{fontSize:10,fontWeight:700,color:"#1877F2",background:"#E8F2FF",borderRadius:99,padding:"2px 7px",whiteSpace:"nowrap"}}>{en.date}</span>}
+        <span style={{fontSize:12,color:"#334155",whiteSpace:"pre-wrap",lineHeight:1.45}}>{en.text}</span>
+      </div>))}</div>}
+    <div style={{fontSize:10,color:"#94a3b8",fontWeight:600,marginBottom:2}}>FULL LOG (click to edit — saves to monday.com)</div>
+    <EField label="" value={c.notes||""} onSave={v=>onSaveNotes(c.id,v)} textarea/>
+  </div>);
+}
+
 function CorporateTab({corps,setCorps,loading,flash}){
   const [cView,setCView]=useState("pipeline");
   const [showAddC,setShowAddC]=useState(false);
   const [deleteCId,setDeleteCId]=useState(null);
+  const [openLogId,setOpenLogId]=useState(null);
   const EMPTYC={name:"",contact:"",email:"",phone:"",ptype:"",stage:"Outreach",revenue:"",nextAction:"",nextDate:"",classDate:""};
   const [nc,setNc]=useState(EMPTYC);
   const isClass=c=>c.ptype==="Boxing Class";
@@ -1513,6 +1549,14 @@ function CorporateTab({corps,setCorps,loading,flash}){
     setCorps(p=>p.map(c=>c.id===id?{...c,stage}:c));flash("Saving...");
     try{await mUpdate(CORP_BOARD,id,{[CPCOL.stage]:{label:stage}},true);flash();}catch{flash("Save failed");}
   };
+  const logContact=async(id,text)=>{
+    const ts=new Date().toLocaleDateString("en-US",{month:"2-digit",day:"2-digit",year:"2-digit"});
+    const c=corps.find(x=>x.id===id);
+    const combined=c&&c.notes?c.notes+"\n\n["+ts+"] "+text:"["+ts+"] "+text;
+    const today=new Date().toISOString().split("T")[0];
+    setCorps(p=>p.map(x=>x.id===id?{...x,notes:combined,lastContact:today}:x));flash("Saving...");
+    try{await mUpdate(CORP_BOARD,id,{[CPCOL.notes]:combined,[CPCOL.lastContact]:{date:today}});flash("Contact logged ✓");}catch{flash("Save failed");}
+  };
   const setType=async(id,ptype)=>{
     setCorps(p=>p.map(c=>c.id===id?{...c,ptype}:c));flash("Saving...");
     try{await mUpdate(CORP_BOARD,id,ptype?{[CPCOL.ptype]:{labels:[ptype]}}:{[CPCOL.ptype]:null},true);flash();}catch{flash("Save failed");}
@@ -1530,7 +1574,7 @@ function CorporateTab({corps,setCorps,loading,flash}){
       if(nc.nextDate)cvals[CPCOL.nextDate]={date:nc.nextDate};
       if(nc.classDate)cvals[CPCOL.classDate]={date:nc.classDate};
       const id=await mCreate(CORP_BOARD,nc.name.trim(),cvals,true);
-      setCorps(p=>[...p,{id,name:nc.name.trim(),contact:nc.contact,email:nc.email,phone:nc.phone,ptype:nc.ptype,stage:nc.stage,revenue:parseNum(String(nc.revenue))||0,nextAction:nc.nextAction,nextDate:nc.nextDate,classDate:nc.classDate,pastFunder:false,supportType:""}]);
+      setCorps(p=>[...p,{id,name:nc.name.trim(),contact:nc.contact,email:nc.email,phone:nc.phone,ptype:nc.ptype,stage:nc.stage,revenue:parseNum(String(nc.revenue))||0,nextAction:nc.nextAction,nextDate:nc.nextDate,classDate:nc.classDate,pastFunder:false,supportType:"",notes:"",lastContact:""}]);
       setNc(EMPTYC);setShowAddC(false);flash();
     }catch{flash("Save failed");}
   };
@@ -1542,8 +1586,16 @@ function CorporateTab({corps,setCorps,loading,flash}){
   const Row=({c,stageList,showType})=>{
     const sc=CORP_STAGE_COLORS[c.stage]||{bg:"#f1f5f9",color:"#64748b"};
     const days=daysUntil(c.nextDate);
-    return(<div style={{display:"grid",gridTemplateColumns:showType?"1.6fr 1.3fr 1fr 1.1fr 0.8fr 0.95fr 1.5fr 0.9fr 30px":"1.8fr 1.5fr 1.2fr 0.8fr 2fr 0.9fr 30px",gap:8,padding:"10px 14px",borderTop:"0.5px solid #e2e8f0",alignItems:"center"}}>
-      <div><div style={{fontWeight:600,fontSize:13,color:"#1e293b"}}>{c.name}{c.pastFunder&&<span title="Past grant funder" style={{marginLeft:6,fontSize:10,background:"#dcfce7",color:"#166534",borderRadius:99,padding:"1px 6px",fontWeight:700}}>past funder</span>}</div></div>
+    const logOpen=openLogId===c.id;
+    return(<div>
+    <div style={{display:"grid",gridTemplateColumns:showType?"1.6fr 1.3fr 1fr 1.1fr 0.8fr 0.95fr 1.5fr 0.9fr 30px":"1.8fr 1.5fr 1.2fr 0.8fr 2fr 0.9fr 30px",gap:8,padding:"10px 14px",borderTop:"0.5px solid #e2e8f0",alignItems:"center",background:logOpen?"#f8fafc":"transparent"}}>
+      <div style={{display:"flex",alignItems:"flex-start",gap:4}}>
+        <button onClick={()=>setOpenLogId(logOpen?null:c.id)} title={logOpen?"Hide contact log":"Show contact log"} style={{border:"none",background:logOpen?"#E8F2FF":"transparent",color:logOpen?"#1877F2":"#94a3b8",cursor:"pointer",fontSize:11,borderRadius:5,padding:"2px 5px",fontWeight:700,flexShrink:0,marginTop:1}}>{logOpen?"▾":"▸"}</button>
+        <div>
+          <div style={{fontWeight:600,fontSize:13,color:"#1e293b"}}>{c.name}{c.pastFunder&&<span title="Past grant funder" style={{marginLeft:6,fontSize:10,background:"#dcfce7",color:"#166534",borderRadius:99,padding:"1px 6px",fontWeight:700}}>past funder</span>}</div>
+          {c.lastContact&&<div style={{fontSize:10,color:"#94a3b8",marginTop:1}}>📞 Last contact {c.lastContact}</div>}
+        </div>
+      </div>
       <div style={{fontSize:12,color:"#475569",overflow:"hidden"}}>
         <EField value={c.contact} onSave={v=>saveField(c.id,CPCOL.contact,v,{contact:v})}/>
         {c.email&&<a href={"mailto:"+c.email} style={{fontSize:11,color:"#1877F2",textDecoration:"none"}}>{c.email}</a>}
@@ -1564,6 +1616,8 @@ function CorporateTab({corps,setCorps,loading,flash}){
         {days!==null&&days<0&&c.stage!=="Completed"&&<div style={{color:"#94a3b8",fontWeight:600,fontSize:10,marginTop:2}}>overdue</div>}
       </div>
       <div><button onClick={()=>setDeleteCId(c.id)} title="Delete" style={{border:"none",background:"transparent",color:"#cbd5e1",cursor:"pointer",fontSize:14}}>{"×"}</button></div>
+    </div>
+    {logOpen&&<CorpContactLog c={c} onLog={logContact} onSaveNotes={(id,v)=>saveField(id,CPCOL.notes,v,{notes:v})} onSaveLastContact={(id,v)=>saveField(id,CPCOL.lastContact,v?{date:v}:null,{lastContact:v})}/>}
     </div>);
   };
   const Header=({showType})=>(<div style={{display:"grid",gridTemplateColumns:showType?"1.6fr 1.3fr 1fr 1.1fr 0.8fr 0.95fr 1.5fr 0.9fr 30px":"1.8fr 1.5fr 1.2fr 0.8fr 2fr 0.9fr 30px",gap:8,padding:"9px 14px",background:"#f8fafc",fontSize:10,fontWeight:700,color:"#94a3b8",textTransform:"uppercase"}}>
