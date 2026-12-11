@@ -38,12 +38,18 @@ const DEFAULT_PERSONNEL_27=[
 
 <script>
 // ── monday.com API ────────────────────────────────────────────────────────────
+// Calls api.monday.com directly; if the browser is CORS-blocked (as began
+// Dec 2026), falls back to the Netlify relay which forwards server-side.
+const MONDAY_PROXY = "https://boxunited-financialplatform.netlify.app/api/monday";
 async function mq(query, vars={}) {
-  const r = await fetch("https://api.monday.com/v2", {
+  const opts = {
     method:"POST",
     headers:{"Content-Type":"application/json","Authorization":MONDAY_API_TOKEN,"API-Version":"2024-01"},
     body: JSON.stringify({query, variables:vars})
-  });
+  };
+  let r;
+  try { r = await fetch("https://api.monday.com/v2", opts); }
+  catch(e) { r = await fetch(MONDAY_PROXY, opts); }
   const j = await r.json();
   if(j.errors) throw new Error(j.errors[0].message);
   return j.data;
