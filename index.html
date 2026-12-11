@@ -38,20 +38,20 @@ const DEFAULT_PERSONNEL_27=[
 
 <script>
 // ── monday.com API ────────────────────────────────────────────────────────────
-// Calls api.monday.com directly; if the browser is CORS-blocked (as began
-// Dec 2026), falls back to the Netlify relay which forwards server-side.
+// All queries go through the Netlify relay (/api/monday), which holds the
+// monday API token as a private environment variable (MONDAY_TOKEN) and
+// forwards queries server-side. No token lives in this public repo: an
+// exposed token gets auto-revoked, which is what took the platform down
+// on Dec 10, 2026.
 const MONDAY_PROXY = "https://boxunited-financialplatform.netlify.app/api/monday";
 async function mq(query, vars={}) {
-  const opts = {
+  const r = await fetch(MONDAY_PROXY, {
     method:"POST",
-    headers:{"Content-Type":"application/json","Authorization":MONDAY_API_TOKEN,"API-Version":"2024-01"},
+    headers:{"Content-Type":"application/json","API-Version":"2024-01"},
     body: JSON.stringify({query, variables:vars})
-  };
-  let r;
-  try { r = await fetch("https://api.monday.com/v2", opts); }
-  catch(e) { r = await fetch(MONDAY_PROXY, {...opts, headers:{...opts.headers,"X-Monday-Token":MONDAY_API_TOKEN}}); }
+  });
   const j = await r.json();
-  if(j.errors) throw new Error(j.errors[0].message);
+  if(j.errors) throw new Error(j.errors[0].message||j.errors[0]);
   return j.data;
 }
 async function fetchItems(boardId, colIds) {
@@ -272,7 +272,9 @@ function parseNum(s){return parseFloat(String(s).split("").filter(function(c){re
 const { useState, useMemo, useEffect, useCallback, useRef } = React;
 
 // ── Config ────────────────────────────────────────────────────────────────────
-const MONDAY_API_TOKEN = "eyJhbGciOiJIUzI1NiJ9.eyJ0aWQiOjYzNDc4NDA2MCwiYWFpIjoxMSwidWlkIjo5OTIyODUyOSwiaWFkIjoiMjAyNi0wMy0xOFQxNTozMDowMS45ODdaIiwicGVyIjoibWU6d3JpdGUiLCJhY3RpZCI6MzM1Mjk5ODIsInJnbiI6InVzZTEifQ.JBUrJYuuKO7WhiGrviW0QaIpIiXehRFC2su1W5HJ12s";
+// The monday API token is NOT stored here (public repo — it would be
+// auto-revoked). It lives in Netlify as the MONDAY_TOKEN environment
+// variable, used by netlify/functions/monday.mjs.
 const GRANTS_BOARD   = "18397701283";
 const FUNDERS_BOARD  = "18397691672";
 const EVENTS_BOARD   = "18404460748";
