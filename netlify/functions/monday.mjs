@@ -14,7 +14,7 @@ function corsHeaders(req) {
   return {
     "Access-Control-Allow-Origin": allow,
     "Access-Control-Allow-Methods": "POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Authorization, API-Version",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization, API-Version, X-Monday-Token",
     "Access-Control-Max-Age": "86400",
     "Vary": "Origin",
   };
@@ -29,7 +29,7 @@ export default async (req) => {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "Authorization": req.headers.get("authorization") || "",
+      "Authorization": req.headers.get("x-monday-token") || req.headers.get("authorization") || process.env.MONDAY_TOKEN || "",
       "API-Version": req.headers.get("api-version") || "2024-01",
     },
     body,

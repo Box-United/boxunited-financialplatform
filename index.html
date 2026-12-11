@@ -49,7 +49,7 @@ async function mq(query, vars={}) {
   };
   let r;
   try { r = await fetch("https://api.monday.com/v2", opts); }
-  catch(e) { r = await fetch(MONDAY_PROXY, opts); }
+  catch(e) { r = await fetch(MONDAY_PROXY, {...opts, headers:{...opts.headers,"X-Monday-Token":MONDAY_API_TOKEN}}); }
   const j = await r.json();
   if(j.errors) throw new Error(j.errors[0].message);
   return j.data;
